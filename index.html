@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEZRUH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0A0A0B;--line:#232327;--line2:#34343a;--fg:#EDEDE8;--mute:#8A8A90;--acc:#FF5A2B;--teal:#5CC4C6;
+        --sans:"Inter Tight",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font:400 16px/1.5 var(--sans);min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  .wrap{width:100%;max-width:1440px;margin:0 auto;padding:0 clamp(20px,4vw,56px)}
+  .mono{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+
+  /* custom cursor */
+  @media(hover:hover){
+    body,a,canvas{cursor:none}
+    .cur,.cur-ring{position:fixed;left:0;top:0;pointer-events:none;z-index:100;mix-blend-mode:difference}
+    .cur{width:6px;height:6px;background:#fff;margin:-3px 0 0 -3px}
+    .cur-ring{width:34px;height:34px;border:1px solid #fff;margin:-17px 0 0 -17px;transition:width .25s,height .25s,margin .25s}
+    .cur-ring.big{width:64px;height:64px;margin:-32px 0 0 -32px}
+  }
+  @media(hover:none){.cur,.cur-ring{display:none}}
+
+  /* nav */
+  nav{position:sticky;top:0;z-index:10;background:rgba(10,10,11,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:72px;gap:24px}
+  nav .lang{justify-self:end}
+  .logo{display:flex;align-items:center;gap:10px;font:700 20px var(--sans);letter-spacing:.02em}
+  .logo i{width:10px;height:10px;background:var(--acc);animation:blink 1.2s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .tabs{display:flex;gap:4px}
+  .lang{display:flex;border:1px solid var(--line2)}
+  .lang button{font:500 11px var(--mono);letter-spacing:.08em;color:var(--mute);background:none;border:0;padding:7px 10px;cursor:pointer;transition:.2s}
+  .lang button:hover{color:var(--fg)}
+  .lang button.on{background:var(--fg);color:var(--bg)}
+  @media(hover:hover){.lang button{cursor:none}}
+  .tabs a{font-size:15px;color:var(--mute);padding:12px 18px;border:1px solid transparent;transition:color .2s,border-color .2s;display:inline-block;min-width:9ch;text-align:center}
+  .tabs a:hover{color:var(--fg)}
+  .tabs a.on{color:var(--fg);border-color:var(--line2)}
+  .tabs a.on::before{content:"■ ";color:var(--acc)}
+
+  main{flex:1}
+  .page{display:none;padding:clamp(48px,7vw,100px) 0}
+  .page.on{display:block;animation:in .45s ease}
+  @keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .label{color:var(--mute);margin-bottom:24px}
+  h1{font-weight:600;font-size:clamp(56px,11vw,168px);letter-spacing:-.04em;line-height:.9}
+  h1 span{color:var(--acc)}
+  #hero{min-height:calc(clamp(56px,11vw,168px) * 1.9);display:flex;align-items:flex-end;transition:font-size .35s ease}
+  #hero.long{font-size:clamp(40px,6.4vw,104px)}
+  #hero .txt{color:inherit}
+  .sub{margin-top:24px;color:var(--mute);max-width:520px;font-size:17px}
+
+  /* thermal */
+  .thermal{position:relative;margin-top:56px;height:clamp(340px,46vw,600px);background:#0B1D23;overflow:hidden;border-radius:4px}
+  .thermal canvas{position:absolute;inset:0;width:100%;height:100%}
+  .hud{position:absolute;pointer-events:none;font:500 13px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+  .tagbox{position:absolute;display:flex;align-items:center;gap:12px;padding:10px 16px;background:rgba(11,29,35,.85);
+          border:1px solid rgba(237,237,232,.3);font:500 14px var(--mono);letter-spacing:.06em;text-transform:uppercase;
+          pointer-events:none;white-space:nowrap;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  .tagbox b{width:10px;height:10px;display:block}
+  #scan{top:28px;right:28px;color:rgba(237,237,232,.6)}
+  #live{bottom:28px;left:28px;color:rgba(237,237,232,.6);display:flex;gap:10px;align-items:center}
+  #live b{width:9px;height:9px;background:var(--acc);animation:blink 1s steps(2) infinite}
+  .xh,.xv{position:absolute;background:rgba(237,237,232,.35);pointer-events:none}
+  .xh{left:0;right:0;height:1px}.xv{top:0;bottom:0;width:1px}
+  .xbox{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;border:2px solid #F2EBD9;pointer-events:none}
+  .xbox::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#F2EBD9}
+  #read{transform:translate(-50%,0)}
+  .hint{position:absolute;bottom:28px;right:28px;color:rgba(237,237,232,.65)}
+
+  /* pixel boxes */
+  .pix{position:relative;margin-top:56px;min-height:340px;border:1px dashed var(--line2);overflow:hidden}
+  .pix canvas{position:absolute;inset:0;width:100%;height:100%}
+  .pix span{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none}
+
+  /* footer */
+  footer{border-top:1px solid var(--line);padding:40px 0 24px}
+  .giant{display:flex;font:700 clamp(64px,18vw,280px)/.82 var(--sans);letter-spacing:-.05em;user-select:none;overflow:hidden}
+  .giant span{display:inline-block;transition:transform .5s cubic-bezier(.2,1.6,.4,1),color .3s}
+  .giant span:hover{transform:translateY(-14%);color:var(--acc)}
+  .foot{display:flex;justify-content:space-between;color:var(--mute);margin-top:24px}
+
+  /* ---------- mobile ---------- */
+  @media(max-width:760px){
+    nav .wrap{grid-template-columns:1fr auto;grid-template-areas:"logo lang" "tabs tabs";height:auto;padding-top:12px;padding-bottom:10px;gap:10px 12px}
+    .logo{grid-area:logo;font-size:18px}
+    nav .lang{grid-area:lang}
+    .tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+    .tabs a{font-size:12px;padding:10px 4px;min-width:0;border-color:var(--line)}
+    .tabs a.on{border-color:var(--fg)}
+    .tabs a.on::before{content:""}
+    .page{padding:36px 0 56px}
+    .label{margin-bottom:16px}
+    h1{font-size:clamp(48px,17vw,96px)}
+    #hero{min-height:calc(clamp(48px,17vw,96px) * 2)}
+    #hero.long{font-size:clamp(34px,10.5vw,64px)}
+    .sub{font-size:15px;margin-top:16px}
+    .thermal{margin-top:32px;height:min(118vw,460px)}
+    .tagbox{font-size:11px;padding:6px 9px;gap:8px}
+    .tagbox b{width:8px;height:8px}
+    .tag2{display:none}
+    #scan{top:14px;right:14px;font-size:11px}
+    #live{bottom:14px;left:14px;font-size:11px}
+    .hint{display:none}
+    .xbox{width:40px;height:40px;margin:-20px 0 0 -20px}
+    .pix{margin-top:32px;min-height:240px}
+    footer{padding:28px 0 20px}
+    .foot{flex-direction:column;gap:6px;font-size:11px}
+  }
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="cur"></div><div class="cur-ring"></div>
+
+<nav>
+  <div class="wrap">
+    <a href="#home" class="logo"><i></i><span>BEZRUH</span></a>
+    <div class="tabs">
+        <a class="mono scr" href="#home" data-tab="home" data-i18n="tab1">Головна</a>
+        <a class="mono scr" href="#portfolio" data-tab="portfolio" data-i18n="tab2">Портфоліо</a>
+        <a class="mono scr" href="#contacts" data-tab="contacts" data-i18n="tab3">Контакти</a>
+    </div>
+    <div class="lang" id="lang"><button data-lang="uk">UA</button><button data-lang="en">EN</button></div>
+  </div>
+</nav>
+
+<main>
+  <section class="page" id="home">
+    <div class="wrap">
+      <div class="label mono" data-i18n="lab1">( 01 / Головна )</div>
+      <h1 id="hero"><span class="txt">BEZRUH</span><span>.</span></h1>
+
+      <div class="thermal" id="thermal">
+        <canvas id="cv"></canvas>
+        <div class="xh" id="xh"></div><div class="xv" id="xv"></div><div class="xbox" id="xbox"></div>
+        <div class="tagbox" id="read"><b style="background:var(--acc)"></b><span id="readTxt"></span></div>
+        <div class="tagbox" data-tag style="left:12%;top:14%"><b style="background:#F4B08F"></b>Motion → Design</div>
+        <div class="tagbox tag2" data-tag style="left:6%;top:72%"><b style="background:var(--teal)"></b>BEZRUH · Studio</div>
+        <div class="hud" id="scan">Scan 01 / 08</div>
+        <div class="hud" id="live"><b></b>BEZRUH / Thermal view · Live</div>
+        <div class="hud hint" data-i18n="hint">Клік = наступний скан</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="portfolio">
+    <div class="wrap">
+      <div class="label mono" data-i18n="lab2">( 02 / Портфоліо )</div>
+      <h1 class="scr-in"><b data-i18n="h2" style="font-weight:inherit">Портфоліо</b><span>.</span></h1>
+      <div class="pix"><canvas></canvas><span class="mono" data-i18n="empty2">Тут будуть роботи</span></div>
+    </div>
+  </section>
+
+  <section class="page" id="contacts">
+    <div class="wrap">
+      <div class="label mono" data-i18n="lab3">( 03 / Контакти )</div>
+      <h1 class="scr-in"><b data-i18n="h3" style="font-weight:inherit">Контакти</b><span>.</span></h1>
+      <div class="pix"><canvas></canvas><span class="mono" data-i18n="empty3">Тут будуть контакти</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="giant" id="giant">BEZRUH</div>
+    <div class="foot mono"><span>© 2026 BEZRUH</span><span id="clock"></span></div>
+  </div>
+</footer>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- tabs ---------- */
+const ids = ['home', 'portfolio', 'contacts'];
+function route() {
+  const id = ids.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === id));
+  const h = document.querySelector('#' + id + ' .scr-in'); if (h) scramble(h.querySelector('[data-i18n]') || h);
+  if (id === 'home') scrambleTo(heroTxt, PHRASES[phrase]);
+  scrollTo(0, 0);
+  requestAnimationFrame(sizeAll);
+}
+addEventListener('hashchange', route);
+
+/* ---------- text scramble ---------- */
+const CH = '█▓▒░#%&@$*+=/\\<>01';
+function scramble(el) {
+  if (reduce) return;
+  const nodes = [...el.childNodes].filter(n => n.nodeType === 3);
+  nodes.forEach(n => {
+    const key = el.dataset && el.dataset.i18n;
+    const final = key ? I18N[lang][key] : n.__t || (n.__t = n.textContent); let f = 0;
+    clearInterval(n.__i); clearInterval(el.__i);
+    n.__i = setInterval(() => {
+      n.textContent = [...final].map((c, i) => i < f / 2 || c === ' ' ? c : CH[Math.random() * CH.length | 0]).join('');
+      if (++f > final.length * 2) { clearInterval(n.__i); n.textContent = final; }
+    }, 28);
+  });
+}
+document.querySelectorAll('.scr, .logo').forEach(el => el.addEventListener('mouseenter', () => scramble(el.querySelector('span') || el)));
+
+/* ---------- language ---------- */
+const I18N = {
+  uk: { tab1: 'Головна', tab2: 'Портфоліо', tab3: 'Контакти',
+        lab1: '( 01 / Головна )', lab2: '( 02 / Портфоліо )', lab3: '( 03 / Контакти )',
+        hint: 'Клік = наступний скан',
+        h2: 'Портфоліо', h3: 'Контакти', empty2: 'Тут будуть роботи', empty3: 'Тут будуть контакти',
+        time: 'місцевий час' },
+  en: { tab1: 'Home', tab2: 'Portfolio', tab3: 'Contacts',
+        lab1: '( 01 / Home )', lab2: '( 02 / Portfolio )', lab3: '( 03 / Contacts )',
+        hint: 'Click = next scan',
+        h2: 'Portfolio', h3: 'Contacts', empty2: 'Work will be here', empty3: 'Contacts will be here',
+        time: 'local time' },
+};
+let lang = localStorage.getItem('bezruh-lang') || 'uk';
+if (!I18N[lang]) lang = 'uk';
+function swapText(el, to) {
+  if (reduce || el.textContent === to) { el.textContent = to; return; }
+  const len = Math.max(el.textContent.length, to.length); let f = 0;
+  clearInterval(el.__i); el.childNodes.forEach(n => clearInterval(n.__i));
+  el.__i = setInterval(() => {
+    let out = '';
+    for (let i = 0; i < len; i++) out += i < f / 2 ? (to[i] || '') : to[i] === ' ' ? ' ' : CH[Math.random() * CH.length | 0];
+    el.textContent = out;
+    if (++f > len * 2) { clearInterval(el.__i); el.textContent = to; }
+  }, 25);
+}
+function setLang(l, animate) {
+  lang = l; localStorage.setItem('bezruh-lang', l);
+  document.documentElement.lang = l;
+  document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === l));
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const to = I18N[l][el.dataset.i18n];
+    animate ? swapText(el, to) : el.textContent = to;
+  });
+}
+document.querySelectorAll('#lang button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
+setLang(lang, false);
+
+/* ---------- hero phrases ---------- */
+const PHRASES = ['BEZRUH', 'Любіть', 'Мамо пробач', 'Безрух з вами назавжди'];
+const CH2 = CH + 'ЖЩШЮЯБЇҐ';
+const hero = document.getElementById('hero'), heroTxt = hero.querySelector('.txt');
+let phrase = 0, heroTimer = null, heroBusy = false, heroArmed = true;
+function scrambleTo(el, to, done) {
+  clearInterval(heroTimer);
+  if (reduce) { el.textContent = to; done && done(); return; }
+  // only as many glyphs as the target has, so the line never overflows and the block keeps its size
+  const len = to.length, ticks = 22; let f = 0;
+  heroTimer = setInterval(() => {
+    const shown = Math.floor(len * f / ticks);
+    let out = '';
+    for (let i = 0; i < len; i++) out += i < shown || to[i] === ' ' ? to[i] : CH2[Math.random() * CH2.length | 0];
+    el.textContent = out;
+    if (++f > ticks) { clearInterval(heroTimer); el.textContent = to; done && done(); }
+  }, 32);
+}
+// one phrase per hover: locked while animating, re-armed only after the pointer really leaves
+hero.addEventListener('mouseenter', () => {
+  if (heroBusy || !heroArmed) return;
+  heroBusy = true; heroArmed = false;
+  phrase = (phrase + 1) % PHRASES.length;
+  const to = PHRASES[phrase];
+  hero.classList.toggle('long', to.length > 10);
+  scrambleTo(heroTxt, to, () => setTimeout(() => heroBusy = false, 250));
+});
+hero.addEventListener('mouseleave', e => {
+  const r = hero.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) heroArmed = true;
+});
+// touch: tap = next phrase
+hero.addEventListener('touchstart', () => { heroArmed = true; }, { passive: true });
+
+/* ---------- cursor ---------- */
+const cur = document.querySelector('.cur'), ring = document.querySelector('.cur-ring');
+let cx = -100, cy = -100, rx = -100, ry = -100;
+addEventListener('mousemove', e => { cx = e.clientX; cy = e.clientY; });
+document.querySelectorAll('a, button, .thermal, .pix, .giant span, #hero').forEach(el => {
+  el.addEventListener('mouseenter', () => ring.classList.add('big'));
+  el.addEventListener('mouseleave', () => ring.classList.remove('big'));
+});
+(function loopCur() {
+  rx += (cx - rx) * .18; ry += (cy - ry) * .18;
+  cur.style.transform = `translate(${cx}px,${cy}px)`;
+  ring.style.transform = `translate(${rx}px,${ry}px)`;
+  requestAnimationFrame(loopCur);
+})();
+
+/* ---------- value noise ---------- */
+function hash(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const s = t => t * t * (3 - 2 * t), u = s(xf), v = s(yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+/* ---------- thermal map ---------- */
+const box = document.getElementById('thermal'), cv = document.getElementById('cv'), g = cv.getContext('2d');
+const xh = document.getElementById('xh'), xv = document.getElementById('xv'), xbox = document.getElementById('xbox');
+const read = document.getElementById('read'), readTxt = document.getElementById('readTxt'), scan = document.getElementById('scan');
+const tags = [...document.querySelectorAll('[data-tag]')];
+const CELL = 16, GAP = 2;
+const TEAL = ['#1F4C55', '#2C6B73', '#3A8A90', '#4AA8AC', '#5CC4C6', '#8FE0DC'];
+const HOT = ['#C4532F', '#FF5A2B', '#FF9A5C', '#FFE2C4'];
+let W, H, cols, rows, dpr = 1, rnd, blob, textMask;
+let mx = .72, my = .5, tmx = .72, tmy = .5, inside = false, t = 0;
+let scene = 0, prev = 0, sceneT = 0;
+const SCENE_LEN = 4.2, MORPH = 1.4;
+const ripples = [];
+const aspect = () => W / H;
+
+/* scenes: each returns [value 0..1, hot 0..1] for cell x,y; u,v = cell coords normalised by rows */
+const SCENES = [
+  // 01 islands
+  (x, y, u, v, k) => {
+    const n = noise(x * .11 + k * .25, y * .13 - k * .15) * .7 + noise(x * .27, y * .27 + k * .3) * .3;
+    return [n > .6 ? (n - .45) * 2.2 : 0, 0];
+  },
+  // 02 vortex with hot core
+  (x, y, u, v, k) => {
+    const dx = u - .62 * aspect(), dy = v - .48, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const arm = Math.sin(a * 3 + r * 22 - k * 2.2);
+    let val = arm > .55 && r < .55 ? .45 + .5 * (1 - r / .55) : 0;
+    if (r < .11) val = Math.max(val, .9);
+    return [val, r < .07 ? 1 - r / .07 : 0];
+  },
+  // 03 web / rays
+  (x, y, u, v, k) => {
+    const dx = u - .55 * aspect(), dy = v - .5, r = Math.hypot(dx, dy) * rows, a = Math.atan2(dy, dx) + k * .08;
+    const step = Math.PI / 6, a0 = Math.round(a / step) * step;
+    const ray = r > 2 && Math.abs(Math.sin(a - a0)) * r < .55;
+    const rr = ((r - k * 3) % 6 + 6) % 6;
+    const ring = r > 3 && (rr < .9) && hash(x, y) > .3;
+    const fade = 1 - Math.min(1, r / (rows * 1.1));
+    return [ray || ring ? .4 + .45 * fade : 0, 0];
+  },
+  // 04 BEZRUH pixel type, U = laughing skull
+  (x, y, u, v, k) => {
+    if (!textMask) return [0, 0];
+    const s = skullAt(x, y, k);
+    if (s) return s;
+    const i = y * cols + x, m = textMask[i];
+    const glow = !m && (textMask[i + 1] || textMask[i - 1]) && hash(x, y + (k * 3 | 0)) > .6;
+    return [m ? .75 + .2 * Math.sin(x * .4 + k * 3) : glow ? .3 : 0, 0];
+  },
+  // 05 waves
+  (x, y, u, v, k) => {
+    const w = Math.sin(u * 9 + Math.sin(v * 4 + k) * 1.5 - k * 1.6);
+    return [w > .78 ? .4 + (w - .78) * 2.5 : 0, 0];
+  },
+  // 06 heat bloom
+  (x, y, u, v, k) => {
+    let s = 0;
+    for (let i = 0; i < 4; i++) {
+      const px = (.2 + .6 * noise(i * 7.1, k * .35)) * aspect(), py = .15 + .7 * noise(i * 3.3 + 50, k * .35);
+      s += Math.exp(-((u - px) ** 2 + (v - py) ** 2) * 60);
+    }
+    return [s > .35 ? Math.min(1, s) : 0, s > .85 ? (s - .85) * 2.5 : 0];
+  },
+];
+
+/* laughing skull: '#' bone, 'o' glowing eye, '.' empty */
+const SKULL_TOP = [
+  '...######...',
+  '.##########.',
+  '############',
+  '##..####..##',
+  '#....##....#',
+  '#.oo.##.oo.#',
+  '##..####..##',
+  '#####..#####',
+  '.####..####.',
+  '..########..',
+  '..#.#..#.#..',
+];
+const SKULL_JAW = [
+  '..#.#..#.#..',
+  '..########..',
+  '...######...',
+];
+const SKULL_W = 12;
+let skull = null;
+
+function skullAt(x, y, k) {
+  if (!skull) return null;
+  // chattering laugh: jaw drops 0..2 rows, skull bobs up when it opens wide
+  const open = Math.round(Math.abs(Math.sin(k * 9)) * 2);
+  const bob = open === 2 ? -1 : 0;
+  const lx = x - skull.x, ly = y - skull.y - bob;
+  if (lx < 0 || lx >= SKULL_W) return null;
+  let ch = '.';
+  if (ly >= 0 && ly < SKULL_TOP.length) ch = SKULL_TOP[ly][lx];
+  const jy = ly - SKULL_TOP.length - open;
+  if (jy >= 0 && jy < SKULL_JAW.length) ch = SKULL_JAW[jy][lx];
+  if (ly < -1 || ly > SKULL_TOP.length + 2 + SKULL_JAW.length) return null;
+  if (ch === '#') return [.85, 0];
+  if (ch === 'o') return [.9, .55 + .45 * Math.abs(Math.sin(k * 4))];
+  return [0, 0];
+}
+
+function buildTextMask() {
+  const c = document.createElement('canvas'); c.width = cols; c.height = rows;
+  const x = c.getContext('2d'); x.fillStyle = '#fff';
+  const fs = Math.min(rows * .55, cols / 4.2);
+  x.font = `700 ${fs}px "Inter Tight", system-ui, sans-serif`; x.textAlign = 'left'; x.textBaseline = 'middle';
+  const wL = x.measureText('BEZR').width, wR = x.measureText('H').width, gap = Math.max(1, fs * .06);
+  const total = wL + gap + SKULL_W + gap + wR, x0 = (cols - total) / 2, cy = rows / 2 + 1;
+  x.fillText('BEZR', x0, cy);
+  x.fillText('H', x0 + wL + gap + SKULL_W + gap, cy);
+  skull = { x: Math.round(x0 + wL + gap), y: Math.round(rows / 2 + 1 - (SKULL_TOP.length + SKULL_JAW.length + 1) / 2) };
+  const d = x.getImageData(0, 0, cols, rows).data; textMask = new Uint8Array(cols * rows);
+  for (let i = 0; i < cols * rows; i++) textMask[i] = d[i * 4 + 3] > 110 ? 1 : 0;
+}
+
+function sizeThermal() {
+  const r = box.getBoundingClientRect(); if (!r.width) return;
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
+  rnd = new Float32Array(cols * rows).map((_, i) => hash(i % cols + 99, (i / cols | 0) + 7));
+  blob = new Float32Array(cols * rows);
+  buildTextMask();
+}
+if (document.fonts) document.fonts.ready.then(() => { if (cols) buildTextMask(); });
+
+box.addEventListener('mousemove', e => { const r = box.getBoundingClientRect(); tmx = (e.clientX - r.left) / r.width; tmy = (e.clientY - r.top) / r.height; inside = true; });
+box.addEventListener('mouseleave', () => { inside = false; tmx = .72; tmy = .5; });
+// touch: finger drives the crosshair, page still scrolls
+const touchAt = e => { const r = box.getBoundingClientRect(), p = e.touches[0]; tmx = (p.clientX - r.left) / r.width; tmy = (p.clientY - r.top) / r.height; inside = true; };
+box.addEventListener('touchstart', touchAt, { passive: true });
+box.addEventListener('touchmove', touchAt, { passive: true });
+box.addEventListener('touchend', () => setTimeout(() => { inside = false; tmx = .72; tmy = .5; }, 900));
+box.addEventListener('click', e => {
+  const r = box.getBoundingClientRect();
+  ripples.push({ x: (e.clientX - r.left) / CELL, y: (e.clientY - r.top) / CELL, r: 0 });
+  prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0;
+});
+
+function drawThermal(dt) {
+  if (!W || !box.offsetParent) return;
+  if (!reduce) { t += dt; sceneT += dt; }
+  if (sceneT > SCENE_LEN) { prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0; }
+  const morph = Math.min(1, sceneT / MORPH);
+
+  mx += (tmx - mx) * .07; my += (tmy - my) * .07;
+  const gx = mx * W / CELL, gy = my * H / CELL;
+  ripples.forEach(r => r.r += dt * 26);
+  while (ripples.length && ripples[0].r > 60) ripples.shift();
+
+  g.fillStyle = '#0B1D23'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(120,200,210,.045)';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) g.fillRect(x * CELL, y * CELL, CELL - GAP, CELL - GAP);
+
+  const A = SCENES[scene], B = SCENES[prev];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = y * cols + x, u = x / rows, v = y / rows;
+    // pixel-by-pixel dissolve between scenes
+    let [val, hot] = morph > rnd[i] ? A(x, y, u, v, t) : B(x, y, u, v, t);
+    // blob that grows around the cursor while hovering
+    const d = Math.hypot(x - gx, y - gy);
+    blob[i] += ((inside ? Math.max(0, 1 - d / 4.2) : 0) - blob[i]) * .08;
+    if (blob[i] > .15 && hash(x, y) > .12) val = Math.max(val, .35 + blob[i] * .6);
+    // click ripples
+    for (const r of ripples) {
+      const rd = Math.abs(Math.hypot(x - r.x, y - r.y) - r.r);
+      if (rd < 1.2) { hot = Math.max(hot, (1 - r.r / 60) * (1 - rd / 1.2)); val = Math.max(val, .5); }
+    }
+    // random sparkle
+    if (val === 0 && hash(x * 3 + (t * 6 | 0), y) > .996) val = .3;
+    if (val <= 0) continue;
+    g.fillStyle = hot > .08 ? HOT[Math.min(HOT.length - 1, hot * HOT.length | 0)] : TEAL[Math.min(TEAL.length - 1, val * TEAL.length | 0)];
+    g.fillRect(x * CELL, y * CELL, CELL - GAP, CELL - GAP);
+  }
+
+  // HUD
+  const px = mx * W, py = my * H;
+  xh.style.top = py + 'px'; xv.style.left = px + 'px';
+  xbox.style.left = px + 'px'; xbox.style.top = py + 'px';
+  const rw = read.offsetWidth / 2 + 8; read.style.left = Math.min(Math.max(px, rw), W - rw) + 'px';
+  read.style.top = (py + 44 > H - 60 ? py - 94 : py + 44) + 'px';
+  const temp = 16 + noise(gx * .15, gy * .15) * 4 + (blob[(gy | 0) * cols + (gx | 0)] || 0) * 7;
+  readTxt.textContent = `X ${mx.toFixed(2)}  Y ${my.toFixed(2)}  ·  ${temp.toFixed(1)}°C`;
+  scan.textContent = `Scan 0${scene + 1} / 0${SCENES.length}`;
+  tags.forEach((el, n) => {
+    const dx = (mx - .5) * (n ? -24 : 30), dy = (my - .5) * (n ? -18 : 22);
+    el.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+}
+
+/* ---------- pixel hover boxes ---------- */
+const pixes = [...document.querySelectorAll('.pix')].map(el => {
+  const c = el.querySelector('canvas'), p = { el, c, g: c.getContext('2d'), m: null, cells: null, cols: 0, rows: 0 };
+  el.addEventListener('mousemove', e => { const r = el.getBoundingClientRect(); p.m = [e.clientX - r.left, e.clientY - r.top]; });
+  el.addEventListener('mouseleave', () => p.m = null);
+  return p;
+});
+function sizePix(p) {
+  const r = p.el.getBoundingClientRect(); if (!r.width) return;
+  p.c.width = r.width * dpr; p.c.height = r.height * dpr; p.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  p.cols = Math.ceil(r.width / 20); p.rows = Math.ceil(r.height / 20); p.cells = new Float32Array(p.cols * p.rows);
+}
+function drawPix(p) {
+  if (!p.cells || !p.el.offsetParent) return;
+  const { g, cols, rows, cells } = p; g.clearRect(0, 0, p.c.width, p.c.height);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = y * cols + x;
+    if (p.m) { const d = Math.hypot(x * 20 + 10 - p.m[0], y * 20 + 10 - p.m[1]); if (d < 80 && Math.random() < .25) cells[i] = Math.max(cells[i], 1 - d / 80); }
+    cells[i] *= .94;
+    if (cells[i] < .03) continue;
+    g.fillStyle = cells[i] > .6 ? `rgba(255,90,43,${cells[i]})` : `rgba(92,196,198,${cells[i] * .9})`;
+    g.fillRect(x * 20 + 1, y * 20 + 1, 18, 18);
+  }
+}
+
+/* ---------- giant footer letters ---------- */
+const giant = document.getElementById('giant');
+giant.innerHTML = [...giant.textContent].map(c => `<span>${c}</span>`).join('');
+giant.querySelectorAll('span').forEach(s => s.addEventListener('mouseenter', () => ring.classList.add('big')));
+
+/* ---------- clock ---------- */
+const clock = document.getElementById('clock');
+setInterval(() => clock.textContent = new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : 'uk-UA') + ' · ' + I18N[lang].time, 1000);
+
+function sizeAll() { sizeThermal(); pixes.forEach(sizePix); }
+addEventListener('resize', sizeAll);
+let last = performance.now();
+(function loop(now = performance.now()) { const dt = Math.min(.05, (now - last) / 1000); last = now; drawThermal(dt); pixes.forEach(drawPix); requestAnimationFrame(loop); })();
+route();
+</script>
+</body>
+</html>

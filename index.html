@@ -134,13 +134,13 @@
   @media(hover:hover){.stack,.stack-info li,.stack-info .open{cursor:none}}
 
   /* socials */
-  .socials{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:56px;max-width:960px}
+  .socials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:56px}
   .soc{display:block;color:inherit}
   .soc .tile{position:relative;aspect-ratio:1/1;background:#0B1D23;border:1px solid var(--line);overflow:hidden}
   .soc canvas{position:absolute;inset:0;width:100%;height:100%}
   .soc .meta{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;gap:12px}
   .soc .meta b{font-size:24px;font-weight:600;letter-spacing:-.02em}
-  .soc .meta span{font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);transition:color .2s}
+  .soc .meta span{font:500 12px var(--mono);overflow-wrap:anywhere;text-align:right;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);transition:color .2s}
   .soc:hover .meta span,.soc:focus-visible .meta span{color:var(--acc)}
   .soc:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
   .soc .soon{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;
@@ -255,6 +255,10 @@
           <div class="tile"><canvas></canvas><span class="soon" data-i18n="soon">Посилання скоро</span></div>
           <div class="meta"><b>Instagram</b><span>@ale.kseev8 ↗</span></div>
         </a>
+        <a class="soc" id="soc-mail" href="mailto:mykytaalekseev@gmail.com" data-net="mail">
+          <div class="tile"><canvas></canvas><span class="soon" data-i18n="copied">Пошту скопійовано</span></div>
+          <div class="meta"><b>Email</b><span>mykytaalekseev@gmail.com</span></div>
+        </a>
       </div>
     </div>
   </section>
@@ -313,12 +317,12 @@ const I18N = {
         lab1: '( 01 / Головна )', lab2: '( 02 / Портфоліо )', lab3: '( 03 / Контакти )',
         hint: 'Клік = наступний скан',
         h2: 'Портфоліо', h3: 'Контакти', empty2: 'Тут будуть роботи', empty3: 'Тут будуть контакти',
-        time: 'місцевий час', sndOn: 'Увімкнути звук', sndOff: 'Вимкнути звук', close: 'Закрити ✕', soon: 'Посилання скоро' },
+        time: 'місцевий час', sndOn: 'Увімкнути звук', sndOff: 'Вимкнути звук', close: 'Закрити ✕', soon: 'Посилання скоро', copied: 'Пошту скопійовано' },
   en: { tab1: 'Home', tab2: 'Portfolio', tab3: 'Contacts',
         lab1: '( 01 / Home )', lab2: '( 02 / Portfolio )', lab3: '( 03 / Contacts )',
         hint: 'Click = next scan',
         h2: 'Portfolio', h3: 'Contacts', empty2: 'Work will be here', empty3: 'Contacts will be here',
-        time: 'local time', sndOn: 'Sound on', sndOff: 'Sound off', close: 'Close ✕', soon: 'Link coming soon' },
+        time: 'local time', sndOn: 'Sound on', sndOff: 'Sound off', close: 'Close ✕', soon: 'Link coming soon', copied: 'Email copied' },
 };
 let lang = localStorage.getItem('bezruh-lang') || 'uk';
 if (!I18N[lang]) lang = 'uk';
@@ -757,6 +761,8 @@ const SPRITES = {
     return ring || lens || dot ? 1 : 0;
   },
 };
+const MAIL_ROWS = ["....................", "....................", "....................", ".##################.", ".##################.", ".####..........####.", ".##.##........##.##.", ".##..##......##..##.", ".##...##....##...##.", ".##....##..##....##.", ".##.....####.....##.", ".##..............##.", ".##..............##.", ".##..............##.", ".##..............##.", ".##################.", ".##################.", "....................", "....................", "...................."];
+SPRITES.mail = (x, y) => MAIL_ROWS[y][x] === '#' ? 1 : 0;
 const IG_GRAD = ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5'];
 const LI_COL = ['#0A66C2', '#2D7FD6', '#5AA0EA'];
 const socs = [...document.querySelectorAll('.soc')].map(el => {
@@ -771,6 +777,10 @@ const socs = [...document.querySelectorAll('.soc')].map(el => {
   el.addEventListener('touchstart', e => s.m = pos(e), { passive: true });
   el.addEventListener('click', e => {
     s.burst = 1;
+    if (s.net === 'mail') { // also copy the address: mailto does nothing without a mail app
+      navigator.clipboard && navigator.clipboard.writeText('mykytaalekseev@gmail.com').catch(() => {});
+      el.classList.add('show-soon'); setTimeout(() => el.classList.remove('show-soon'), 1800);
+    }
     if (el.getAttribute('href') === '#') { // link not set yet
       e.preventDefault(); el.classList.add('show-soon'); setTimeout(() => el.classList.remove('show-soon'), 1600);
     }
@@ -795,6 +805,7 @@ function drawSoc(s, t) {
     if (hash(p.x * 7, p.y * 3) < s.f * 1.15) { // brand colour floods in on hover
       col = s.net === 'ig'
         ? IG_GRAD[Math.min(4, ((p.x + (N - p.y)) / (2 * N)) * 5 | 0)]
+        : s.net === 'mail' ? HOT[1 + ((hash(p.x, p.y + (t * 4 | 0)) * 2) | 0)]
         : LI_COL[(hash(p.x, p.y + (t * 4 | 0)) * 3) | 0];
       if (d < 1.6) col = '#FFE2C4';
     } else {

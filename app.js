@@ -105,6 +105,14 @@ hero.addEventListener('mouseleave', e => {
 // touch: tap = next phrase
 hero.addEventListener('touchstart', () => { heroArmed = true; }, { passive: true });
 
+/* ---------- on-screen tracking (canvases pause when scrolled away) ---------- */
+const onScreen = new Set();
+const seen = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target)), { rootMargin: '100px' });
+
+/* ---------- device ---------- */
+// touch phones: no hover cursor, lower canvas resolution, 30fps canvas loop
+const COARSE = matchMedia('(hover: none), (pointer: coarse)').matches;
+
 /* ---------- cursor ---------- */
 const cur = document.querySelector('.cur'), ring = document.querySelector('.cur-ring');
 let cx = -100, cy = -100, rx = -100, ry = -100;
@@ -113,7 +121,7 @@ document.querySelectorAll('a, button, .thermal, .pix, .giant span, #hero').forEa
   el.addEventListener('mouseenter', () => ring.classList.add('big'));
   el.addEventListener('mouseleave', () => ring.classList.remove('big'));
 });
-(function loopCur() {
+if (!COARSE) (function loopCur() {
   rx += (cx - rx) * .18; ry += (cy - ry) * .18;
   cur.style.transform = `translate(${cx}px,${cy}px)`;
   ring.style.transform = `translate(${rx}px,${ry}px)`;
@@ -131,13 +139,14 @@ function noise(x, y) {
 
 /* ---------- thermal map ---------- */
 const box = document.getElementById('thermal'), cv = document.getElementById('cv'), g = cv.getContext('2d');
+seen.observe(box);
 const xh = document.getElementById('xh'), xv = document.getElementById('xv'), xbox = document.getElementById('xbox');
 const read = document.getElementById('read'), readTxt = document.getElementById('readTxt'), scan = document.getElementById('scan');
 const tags = [...document.querySelectorAll('[data-tag]')];
 const CELL = 16, GAP = 2;
 const TEAL = ['#1F4C55', '#2C6B73', '#3A8A90', '#4AA8AC', '#5CC4C6', '#8FE0DC'];
 const HOT = ['#C4532F', '#FF5A2B', '#FF9A5C', '#FFE2C4'];
-let W, H, cols, rows, dpr = 1, rnd, blob, textMask;
+let W, H, cols, rows, dpr = 1, rnd, blob, textMask, bg, readW = 0, lastRead = '', lastScan = '';
 let mx = .72, my = .5, tmx = .72, tmy = .5, inside = false, t = 0;
 let scene = 0, prev = 0, sceneT = 0;
 const SCENE_LEN = 4.2, MORPH = 1.4;
@@ -249,11 +258,18 @@ function buildTextMask() {
 
 function sizeThermal() {
   const r = box.getBoundingClientRect(); if (!r.width) return;
-  dpr = Math.min(2, devicePixelRatio || 1);
+  dpr = Math.min(COARSE ? 1.5 : 2, devicePixelRatio || 1);
   W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
   rnd = new Float32Array(cols * rows).map((_, i) => hash(i % cols + 99, (i / cols | 0) + 7));
   blob = new Float32Array(cols * rows);
+  // static background grid, drawn once and blitted each frame
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+  const b = bg.getContext('2d'); b.setTransform(dpr, 0, 0, dpr, 0, 0);
+  b.fillStyle = '#0B1D23'; b.fillRect(0, 0, W, H);
+  b.fillStyle = 'rgba(120,200,210,.045)';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) b.fillRect(x * CELL, y * CELL, CELL - GAP, CELL - GAP);
+  readW = 0;
   buildTextMask();
 }
 if (document.fonts) document.fonts.ready.then(() => { if (cols) buildTextMask(); });
@@ -272,7 +288,7 @@ box.addEventListener('click', e => {
 });
 
 function drawThermal(dt) {
-  if (!W || !box.offsetParent) return;
+  if (!W || !box.offsetParent || !onScreen.has(box)) return;
   if (!reduce) { t += dt; sceneT += dt; }
   if (sceneT > SCENE_LEN) { prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0; }
   const morph = Math.min(1, sceneT / MORPH);
@@ -282,9 +298,7 @@ function drawThermal(dt) {
   ripples.forEach(r => r.r += dt * 26);
   while (ripples.length && ripples[0].r > 60) ripples.shift();
 
-  g.fillStyle = '#0B1D23'; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(120,200,210,.045)';
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) g.fillRect(x * CELL, y * CELL, CELL - GAP, CELL - GAP);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bg, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const A = SCENES[scene], B = SCENES[prev];
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
@@ -311,11 +325,13 @@ function drawThermal(dt) {
   const px = mx * W, py = my * H;
   xh.style.top = py + 'px'; xv.style.left = px + 'px';
   xbox.style.left = px + 'px'; xbox.style.top = py + 'px';
-  const rw = read.offsetWidth / 2 + 8; read.style.left = Math.min(Math.max(px, rw), W - rw) + 'px';
+  if (!readW) readW = read.offsetWidth; const rw = readW / 2 + 8; read.style.left = Math.min(Math.max(px, rw), W - rw) + 'px';
   read.style.top = (py + 44 > H - 60 ? py - 94 : py + 44) + 'px';
   const temp = 16 + noise(gx * .15, gy * .15) * 4 + (blob[(gy | 0) * cols + (gx | 0)] || 0) * 7;
-  readTxt.textContent = `X ${mx.toFixed(2)}  Y ${my.toFixed(2)}  ·  ${temp.toFixed(1)}°C`;
-  scan.textContent = `Scan 0${scene + 1} / 0${SCENES.length}`;
+  const rt = `X ${mx.toFixed(2)}  Y ${my.toFixed(2)}  ·  ${temp.toFixed(1)}°C`;
+  if (rt !== lastRead) readTxt.textContent = lastRead = rt;
+  const st = `Scan 0${scene + 1} / 0${SCENES.length}`;
+  if (st !== lastScan) scan.textContent = lastScan = st;
   tags.forEach((el, n) => {
     const dx = (mx - .5) * (n ? -24 : 30), dy = (my - .5) * (n ? -18 : 22);
     el.style.transform = `translate(${dx}px,${dy}px)`;
@@ -516,9 +532,10 @@ const socs = [...document.querySelectorAll('.soc')].map(el => {
   });
   return s;
 });
+socs.forEach(s => seen.observe(s.el));
 function sizeSocs() { socs.forEach(s => { const r = s.c.getBoundingClientRect(); if (!r.width) return; s.c.width = r.width * dpr; s.c.height = r.height * dpr; s.g.setTransform(dpr, 0, 0, dpr, 0, 0); s.W = r.width; }); }
 function drawSoc(s, t) {
-  if (!s.W || !s.el.offsetParent) return;
+  if (!s.W || !s.el.offsetParent || !onScreen.has(s.el)) return;
   const { g, W } = s, pad = 2, cs = W / (N + pad * 2), gap = Math.max(1, cs * .12);
   s.f += ((s.m ? 1 : 0) - s.f) * .06;
   s.burst *= .9;
@@ -550,7 +567,20 @@ const clock = document.getElementById('clock');
 setInterval(() => clock.textContent = new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : 'uk-UA') + ' · ' + I18N[lang].time, 1000);
 
 function sizeAll() { sizeThermal(); pixes.forEach(sizePix); sizeSocs(); }
-addEventListener('resize', sizeAll);
-let last = performance.now();
-(function loop(now = performance.now()) { const dt = Math.min(.05, (now - last) / 1000); last = now; drawThermal(dt); pixes.forEach(drawPix); socs.forEach(s => drawSoc(s, now / 1000)); requestAnimationFrame(loop); })();
+// phones fire resize when the URL bar shows/hides while scrolling: only rebuild when the width changes
+let lastVW = innerWidth, resizeT;
+addEventListener('resize', () => {
+  if (innerWidth === lastVW) return;
+  lastVW = innerWidth; clearTimeout(resizeT); resizeT = setTimeout(sizeAll, 150);
+});
+let last = performance.now(), acc = 0;
+const STEP = COARSE ? 1 / 30 : 0;
+(function loop(now = performance.now()) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (document.hidden) return;
+  acc += dt; if (acc < STEP) return;
+  const step = Math.min(.1, acc); acc = 0;
+  drawThermal(step); pixes.forEach(drawPix); socs.forEach(s => drawSoc(s, now / 1000));
+})();
 route();

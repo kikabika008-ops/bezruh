@@ -113,6 +113,26 @@
   .work:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
   @media(max-width:1000px){.works{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+  /* stack of works */
+  .stack-wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;align-items:center;margin-top:56px}
+  .stack{position:relative;aspect-ratio:1/1;border:0;background:none;padding:0;cursor:pointer;width:100%}
+  .stack img{position:absolute;left:50%;top:50%;width:52%;aspect-ratio:4/5;object-fit:cover;object-position:top;border:1px solid var(--line2);
+             box-shadow:0 18px 40px rgba(0,0,0,.55);transform:translate(-50%,-50%) rotate(var(--r)) translate(var(--x),var(--y));
+             transition:transform .55s cubic-bezier(.2,.9,.2,1)}
+  .stack:hover img,.stack:focus-visible img{transform:translate(-50%,-50%) rotate(var(--fr)) translate(var(--fx),var(--fy))}
+  .stack:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
+  .stack .count{position:absolute;right:6%;bottom:6%;z-index:20;background:var(--acc);color:#fff;font:600 13px var(--mono);letter-spacing:.06em;padding:8px 12px}
+  .stack-info h3{font-size:clamp(28px,3.4vw,48px);font-weight:600;letter-spacing:-.03em;line-height:1.05}
+  .stack-info p{color:var(--mute);margin-top:14px;font-size:17px;max-width:460px}
+  .stack-info ol{list-style:none;margin-top:24px;border-top:1px solid var(--line)}
+  .stack-info li{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer;transition:color .2s}
+  .stack-info li:hover{color:var(--acc)}
+  .stack-info li span{font:500 12px var(--mono);color:var(--mute);letter-spacing:.06em}
+  .stack-info .open{margin-top:24px;font:500 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bg);background:var(--fg);border:0;padding:14px 20px;cursor:pointer}
+  .stack-info .open:hover{background:var(--acc);color:#fff}
+  .lb-cap{position:fixed;left:20px;bottom:24px;max-width:min(420px,calc(100% - 300px));color:var(--mute);font-size:14px;z-index:2}
+  @media(hover:hover){.stack,.stack-info li,.stack-info .open{cursor:none}}
+
   /* lightbox */
   .lb{position:fixed;inset:0;z-index:90;background:rgba(5,5,6,.98);display:none;overflow:auto}
   .lb.on{display:block;animation:in .3s ease}
@@ -152,7 +172,8 @@
     .pix{margin-top:32px;min-height:240px}
     .reel{margin-top:28px}
     .reel .bar{padding:10px 12px}
-    .works{grid-template-columns:minmax(0,1fr);gap:28px}
+    .stack-wrap{grid-template-columns:minmax(0,1fr);gap:24px;margin-top:36px}
+    .lb-cap{display:none}
     .lb-stage{padding:64px 12px 88px}
     footer{padding:28px 0 20px}
     .foot{flex-direction:column;gap:6px;font-size:11px}
@@ -202,7 +223,7 @@
         <video id="reelVid" src="works/07-intro.mp4" poster="works/07-intro-cover.jpg" muted loop playsinline preload="metadata"></video>
         <div class="bar"><span><b></b>Showreel · 0:32</span><button id="reelSnd" type="button" data-i18n="sndOn">Увімкнути звук</button></div>
       </div>
-      <div class="works" id="works"></div>
+      <div class="stack-wrap" id="works"></div>
     </div>
   </section>
 
@@ -217,6 +238,7 @@
 
 <div class="lb" id="lb" role="dialog" aria-modal="true">
   <div class="lb-top"><span id="lbTitle"></span><button type="button" id="lbClose" data-i18n="close">Закрити ✕</button></div>
+  <p class="lb-cap" id="lbCap"></p>
   <div class="lb-stage"><img id="lbImg" src="works/01-logo-bezruh.jpg" alt=""></div>
   <div class="lb-nav"><button type="button" id="lbPrev">←</button><span></span><button type="button" id="lbCount" disabled style="cursor:default">1 / 1</button><button type="button" id="lbNext">→</button></div>
 </div>
@@ -609,45 +631,50 @@ const PROJ = [
     d: { uk: 'Інфографіка: з чого складається скейт — дека, траки, колеса, підшипники, болти.',
          en: 'Infographic: what a skateboard is made of — deck, trucks, wheels, bearings, bolts.' } },
 ];
-const CX = 9, CY = 11;
+const ALL = PROJ.flatMap((p, n) => p.imgs.map(f => ({ n, f })));
+const PILE = ['06-mockup-poster', '04-mockup-fence', '02-mockup-cans', '05-mockup-three-phones', '03-mockup-billboard', '01-mockup-tee'];
+const UI = {
+  uk: { h: 'BEZRUH · андерграунд', d: 'Скейт-бренд, бар у підвалі, афіші, кампанія, сайт та інфографіка — в одній стопці.', open: 'Гортати галерею →', works: 'робіт' },
+  en: { h: 'BEZRUH · underground', d: 'A skate brand, a basement bar, posters, a campaign, a website and an infographic — in one pile.', open: 'Browse the gallery →', works: 'works' },
+};
 const worksEl = document.getElementById('works');
 function renderWorks() {
-  worksEl.innerHTML = PROJ.map((p, n) => {
-    const cells = Array.from({ length: CX * CY }, (_, i) => {
-      const x = i % CX, y = i / CX | 0;
-      return `<i style="background:url(${W_(p.b)}) ${x / (CX - 1) * 100}% ${y / (CY - 1) * 100}%/${CX * 100}% ${CY * 100}%;transition-delay:${(hash(x + n * 13, y) * .42).toFixed(2)}s"></i>`;
-    }).join('');
-    return `<button class="work" type="button" data-n="${n}">
-      <div class="pic"><img src="${W_(p.a)}" alt="${p.t[lang]}" loading="lazy">
-        <div class="cells" style="grid-template-columns:repeat(${CX},1fr);grid-template-rows:repeat(${CY},1fr)">${cells}</div>
-        <span class="num">0${n + 1}</span><span class="flip">Mockup</span></div>
-      <h3>${p.t[lang]}</h3><p>${p.d[lang]}</p>
-      <div class="chips">${p.tags.map(t => `<span>${t}</span>`).join('')}</div>
-    </button>`;
+  const u = UI[lang], k = PILE.length;
+  const imgs = PILE.map((f, i) => {
+    const c = i - (k - 1) / 2;
+    return `<img src="${W_(f)}" alt="" style="z-index:${i + 1};--r:${(hash(i, 3) * 14 - 7).toFixed(1)}deg;--x:${(hash(i, 5) * 16 - 8).toFixed(0)}px;--y:${(hash(i, 9) * 16 - 8).toFixed(0)}px;--fr:${(c * 7).toFixed(1)}deg;--fx:${(c * 22).toFixed(0)}%;--fy:${(Math.abs(c) * 5).toFixed(0)}%">`;
   }).join('');
-  worksEl.querySelectorAll('.work').forEach(el => {
+  worksEl.innerHTML = `<button class="stack" type="button" aria-label="${u.open}">${imgs}<span class="count">${ALL.length} ${u.works}</span></button>
+    <div class="stack-info"><h3>${u.h}</h3><p>${u.d}</p>
+      <ol>${PROJ.map((p, n) => `<li data-n="${n}">${p.t[lang]}<span>0${n + 1}</span></li>`).join('')}</ol>
+      <button class="open" type="button">${u.open}</button></div>`;
+  const go = i => () => openLb(i);
+  worksEl.querySelector('.stack').addEventListener('click', go(0));
+  worksEl.querySelector('.open').addEventListener('click', go(0));
+  worksEl.querySelectorAll('li').forEach(li => li.addEventListener('click', go(ALL.findIndex(x => x.n === +li.dataset.n))));
+  worksEl.querySelectorAll('.stack, li, .open').forEach(el => {
     el.addEventListener('mouseenter', () => ring.classList.add('big'));
     el.addEventListener('mouseleave', () => ring.classList.remove('big'));
-    el.addEventListener('click', () => openLb(+el.dataset.n, 0));
   });
 }
-// preload mockups so the pixel dissolve has its image ready
-PROJ.forEach(p => { const i = new Image(); i.src = W_(p.b); });
 
-/* lightbox */
-const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg');
-let lbP = 0, lbI = 0;
+/* lightbox: one gallery through every work */
+const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg'), lbCap = document.getElementById('lbCap');
+let lbI = 0;
 function showLb() {
-  const p = PROJ[lbP], f = p.imgs[lbI];
+  const { n, f } = ALL[lbI], p = PROJ[n];
   lb.classList.toggle('tall', f === '05-landing-desktop');
   lbImg.src = W_(f); lbImg.alt = p.t[lang];
-  document.getElementById('lbTitle').textContent = `0${lbP + 1} · ${p.t[lang]}`;
-  document.getElementById('lbCount').textContent = `${lbI + 1} / ${p.imgs.length}`;
+  document.getElementById('lbTitle').textContent = `0${n + 1} · ${p.t[lang]}`;
+  document.getElementById('lbCount').textContent = `${lbI + 1} / ${ALL.length}`;
+  lbCap.textContent = p.d[lang];
   lb.scrollTop = 0;
+  // warm up the neighbours
+  [1, -1].forEach(d => { const im = new Image(); im.src = W_(ALL[(lbI + d + ALL.length) % ALL.length].f); });
 }
-function openLb(p, i) { lbP = p; lbI = i; showLb(); lb.classList.add('on'); document.body.style.overflow = 'hidden'; }
+function openLb(i) { lbI = i; showLb(); lb.classList.add('on'); document.body.style.overflow = 'hidden'; }
 function closeLb() { lb.classList.remove('on'); document.body.style.overflow = ''; }
-function stepLb(d) { const n = PROJ[lbP].imgs.length; lbI = (lbI + d + n) % n; showLb(); }
+function stepLb(d) { lbI = (lbI + d + ALL.length) % ALL.length; showLb(); }
 document.getElementById('lbClose').onclick = closeLb;
 document.getElementById('lbPrev').onclick = () => stepLb(-1);
 document.getElementById('lbNext').onclick = () => stepLb(1);
@@ -658,6 +685,14 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') stepLb(1);
   if (e.key === 'ArrowLeft') stepLb(-1);
 });
+// swipe left / right on phones
+let sx = null, sy = 0;
+lb.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+lb.addEventListener('touchend', e => {
+  if (sx === null) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepLb(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 /* showreel: plays muted while visible, sound on request */
 const vid = document.getElementById('reelVid'), snd = document.getElementById('reelSnd');

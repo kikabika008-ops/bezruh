@@ -144,7 +144,8 @@ seen.observe(box);
 const xh = document.getElementById('xh'), xv = document.getElementById('xv'), xbox = document.getElementById('xbox');
 const read = document.getElementById('read'), readTxt = document.getElementById('readTxt'), scan = document.getElementById('scan');
 const tags = [...document.querySelectorAll('[data-tag]')];
-const CELL = 16, GAP = 2;
+// narrow screens get finer pixels so scenes read as shapes, not noise
+let CELL = 16, GAP = 2, SC = 1; // SC: CELL relative to desktop 16px
 const TEAL = ['#1F4C55', '#2C6B73', '#3A8A90', '#4AA8AC', '#5CC4C6', '#8FE0DC'];
 const HOT = ['#C4532F', '#FF5A2B', '#FF9A5C', '#FFE2C4'];
 let W, H, cols, rows, dpr = 1, rnd, blob, textMask, bg, readW = 0, lastRead = '', lastScan = '';
@@ -245,14 +246,31 @@ function skullAt(x, y, k) {
 
 function buildTextMask() {
   const c = document.createElement('canvas'); c.width = cols; c.height = rows;
-  const x = c.getContext('2d'); x.fillStyle = '#fff';
-  const fs = Math.min(rows * .55, cols / 4.2);
-  x.font = `700 ${fs}px "Inter Tight", system-ui, sans-serif`; x.textAlign = 'left'; x.textBaseline = 'middle';
-  const wL = x.measureText('BEZR').width, wR = x.measureText('H').width, gap = Math.max(1, fs * .06);
-  const total = wL + gap + SKULL_W + gap + wR, x0 = (cols - total) / 2, cy = rows / 2 + 1;
-  x.fillText('BEZR', x0, cy);
-  x.fillText('H', x0 + wL + gap + SKULL_W + gap, cy);
-  skull = { x: Math.round(x0 + wL + gap), y: Math.round(rows / 2 + 1 - (SKULL_TOP.length + SKULL_JAW.length + 1) / 2) };
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle';
+  const font = fs => `700 ${fs}px "Inter Tight", system-ui, sans-serif`;
+  const SK_H = SKULL_TOP.length + SKULL_JAW.length + 1;
+  if (cols < 45) { // narrow (phones): "BEZ" over "R☠H"
+    let fs = Math.min(rows * .36, cols / 2.3);
+    x.font = font(fs);
+    const fit = () => { const g = Math.max(1, fs * .08); return [x.measureText('BEZ').width, x.measureText('R').width + g + SKULL_W + g + x.measureText('H').width, g]; };
+    let [w1, w2, gap] = fit();
+    while ((w1 > cols - 4 || w2 > cols - 4) && fs > 6) { fs -= .5; x.font = font(fs); [w1, w2, gap] = fit(); }
+    const lh2 = Math.max(fs, SK_H), total = fs + 2 + lh2, top = (rows - total) / 2 + 1;
+    const y1 = top + fs / 2, y2 = top + fs + 2 + lh2 / 2;
+    x.fillText('BEZ', (cols - w1) / 2, y1);
+    const x2 = (cols - w2) / 2, wR = x.measureText('R').width;
+    x.fillText('R', x2, y2);
+    x.fillText('H', x2 + wR + gap + SKULL_W + gap, y2);
+    skull = { x: Math.round(x2 + wR + gap), y: Math.round(y2 - SK_H / 2) };
+  } else {
+    const fs = Math.min(rows * .55, cols / 4.2);
+    x.font = font(fs);
+    const wL = x.measureText('BEZR').width, wR = x.measureText('H').width, gap = Math.max(1, fs * .06);
+    const total = wL + gap + SKULL_W + gap + wR, x0 = (cols - total) / 2, cy = rows / 2 + 1;
+    x.fillText('BEZR', x0, cy);
+    x.fillText('H', x0 + wL + gap + SKULL_W + gap, cy);
+    skull = { x: Math.round(x0 + wL + gap), y: Math.round(rows / 2 + 1 - SK_H / 2) };
+  }
   const d = x.getImageData(0, 0, cols, rows).data; textMask = new Uint8Array(cols * rows);
   for (let i = 0; i < cols * rows; i++) textMask[i] = d[i * 4 + 3] > 110 ? 1 : 0;
 }
@@ -261,6 +279,7 @@ function sizeThermal() {
   const r = box.getBoundingClientRect(); if (!r.width) return;
   dpr = Math.min(COARSE ? 1.5 : 2, devicePixelRatio || 1);
   W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  CELL = W < 600 ? 10 : 16; GAP = W < 600 ? 1.5 : 2; SC = 16 / CELL;
   cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
   rnd = new Float32Array(cols * rows).map((_, i) => hash(i % cols + 99, (i / cols | 0) + 7));
   blob = new Float32Array(cols * rows);
@@ -270,7 +289,7 @@ function sizeThermal() {
   b.fillStyle = '#0B1D23'; b.fillRect(0, 0, W, H);
   b.fillStyle = 'rgba(120,200,210,.045)';
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) b.fillRect(x * CELL, y * CELL, CELL - GAP, CELL - GAP);
-  readW = 0;
+  readW = 0; lastRead = '';
   buildTextMask();
 }
 if (document.fonts) document.fonts.ready.then(() => { if (cols) buildTextMask(); });
@@ -278,6 +297,7 @@ if (document.fonts) document.fonts.ready.then(() => { if (cols) buildTextMask();
 let tapUntil = 0; // phones: crosshair holds the tapped spot until this time, then wanders
 function nextScan(x, y) { // x, y in px inside the box
   ripples.push({ x: x / CELL, y: y / CELL, r: 0 });
+  if (sceneT < MORPH) return;
   prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0;
 }
 if (!COARSE) {
@@ -302,7 +322,8 @@ if (!COARSE) {
   });
 }
 function drawThermal(dt) {
-  if (!W || !box.offsetParent || !onScreen.has(box)) return;
+  if (!box.offsetParent || !onScreen.has(box)) return;
+  if (!W) { sizeThermal(); if (!W) return; } // first layout can happen before the map has a size
   if (!reduce) { t += dt; sceneT += dt; }
   if (sceneT > SCENE_LEN) { prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0; }
   const morph = Math.min(1, sceneT / MORPH);
@@ -316,8 +337,9 @@ function drawThermal(dt) {
   const kM = ease(.07); mx += (tmx - mx) * kM; my += (tmy - my) * kM;
   const kB = ease(COARSE ? .2 : .08);
   const gx = mx * W / CELL, gy = my * H / CELL;
-  ripples.forEach(r => r.r += dt * 26);
-  while (ripples.length && ripples[0].r > 60) ripples.shift();
+  const maxR = Math.hypot(cols, rows) * .75;
+  ripples.forEach(r => r.r += dt * 26 * SC);
+  while (ripples.length && ripples[0].r > maxR) ripples.shift();
 
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bg, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -328,12 +350,12 @@ function drawThermal(dt) {
     let [val, hot] = morph > rnd[i] ? A(x, y, u, v, t) : B(x, y, u, v, t);
     // blob that grows around the cursor while hovering
     const d = Math.hypot(x - gx, y - gy);
-    blob[i] += ((inside ? Math.max(0, 1 - d / 4.2) : 0) - blob[i]) * kB;
+    blob[i] += ((inside ? Math.max(0, 1 - d / (4.2 * SC)) : 0) - blob[i]) * kB;
     if (blob[i] > .15 && hash(x, y) > .12) val = Math.max(val, .35 + blob[i] * .6);
     // click ripples
     for (const r of ripples) {
       const rd = Math.abs(Math.hypot(x - r.x, y - r.y) - r.r);
-      if (rd < 1.2) { hot = Math.max(hot, (1 - r.r / 60) * (1 - rd / 1.2)); val = Math.max(val, .5); }
+      if (rd < .9) { const f = 1 - r.r / maxR; hot = Math.max(hot, f * f * (1 - rd / .9)); val = Math.max(val, .5); }
     }
     // random sparkle
     if (val === 0 && hash(x * 3 + (t * 6 | 0), y) > .996) val = .3;
@@ -346,11 +368,11 @@ function drawThermal(dt) {
   const px = mx * W, py = my * H;
   xh.style.top = py + 'px'; xv.style.left = px + 'px';
   xbox.style.left = px + 'px'; xbox.style.top = py + 'px';
-  if (!readW) readW = read.offsetWidth; const rw = readW / 2 + 8; read.style.left = Math.min(Math.max(px, rw), W - rw) + 'px';
+  const rw = readW / 2 + 8; read.style.left = Math.min(Math.max(px, rw), W - rw) + 'px';
   read.style.top = (py + 44 > H - 60 ? py - 94 : py + 44) + 'px';
   const temp = 16 + noise(gx * .15, gy * .15) * 4 + (blob[(gy | 0) * cols + (gx | 0)] || 0) * 7;
   const rt = `X ${mx.toFixed(2)}  Y ${my.toFixed(2)}  ·  ${temp.toFixed(1)}°C`;
-  if (rt !== lastRead) readTxt.textContent = lastRead = rt;
+  if (rt !== lastRead) { if (rt.length !== lastRead.length) readW = 0; readTxt.textContent = lastRead = rt; if (!readW) readW = read.offsetWidth; }
   const st = `Scan 0${scene + 1} / 0${SCENES.length}`;
   if (st !== lastScan) scan.textContent = lastScan = st;
   tags.forEach((el, n) => {
@@ -556,7 +578,8 @@ const socs = [...document.querySelectorAll('.soc')].map(el => {
 socs.forEach(s => seen.observe(s.el));
 function sizeSocs() { socs.forEach(s => { const r = s.c.getBoundingClientRect(); if (!r.width) return; s.c.width = r.width * dpr; s.c.height = r.height * dpr; s.g.setTransform(dpr, 0, 0, dpr, 0, 0); s.W = r.width; }); }
 function drawSoc(s, t) {
-  if (!s.W || !s.el.offsetParent || !onScreen.has(s.el)) return;
+  if (!s.el.offsetParent || !onScreen.has(s.el)) return;
+  if (!s.W) { sizeSocs(); if (!s.W) return; }
   const { g, W } = s, pad = 2, cs = W / (N + pad * 2), gap = Math.max(1, cs * .12);
   s.f += ((s.m ? 1 : 0) - s.f) * .06 * (COARSE ? 2 : 1);
   s.burst *= .9;

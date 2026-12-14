@@ -1,4 +1,6 @@
 'use strict';
+// touch phones: no hover cursor, lower canvas resolution, 30fps canvas loop, tap instead of hover
+const COARSE = matchMedia('(hover: none), (pointer: coarse)').matches;
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -36,12 +38,12 @@ document.querySelectorAll('.scr, .logo').forEach(el => el.addEventListener('mous
 const I18N = {
   uk: { tab1: 'Головна', tab2: 'Портфоліо', tab3: 'Контакти',
         lab1: '( 01 / Головна )', lab2: '( 02 / Портфоліо )', lab3: '( 03 / Контакти )',
-        hint: 'Клік = наступний скан',
+        hint: COARSE ? 'Тап = наступний скан' : 'Клік = наступний скан',
         h2: 'Портфоліо', h3: 'Контакти', empty2: 'Тут будуть роботи', empty3: 'Тут будуть контакти',
         time: 'місцевий час', sndOn: 'Увімкнути звук', sndOff: 'Вимкнути звук', close: 'Закрити ✕', soon: 'Посилання скоро', copied: 'Пошту скопійовано' },
   en: { tab1: 'Home', tab2: 'Portfolio', tab3: 'Contacts',
         lab1: '( 01 / Home )', lab2: '( 02 / Portfolio )', lab3: '( 03 / Contacts )',
-        hint: 'Click = next scan',
+        hint: COARSE ? 'Tap = next scan' : 'Click = next scan',
         h2: 'Portfolio', h3: 'Contacts', empty2: 'Work will be here', empty3: 'Contacts will be here',
         time: 'local time', sndOn: 'Sound on', sndOff: 'Sound off', close: 'Close ✕', soon: 'Link coming soon', copied: 'Email copied' },
 };
@@ -111,7 +113,6 @@ const seen = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? o
 
 /* ---------- device ---------- */
 // touch phones: no hover cursor, lower canvas resolution, 30fps canvas loop
-const COARSE = matchMedia('(hover: none), (pointer: coarse)').matches;
 
 /* ---------- cursor ---------- */
 const cur = document.querySelector('.cur'), ring = document.querySelector('.cur-ring');
@@ -274,26 +275,46 @@ function sizeThermal() {
 }
 if (document.fonts) document.fonts.ready.then(() => { if (cols) buildTextMask(); });
 
-box.addEventListener('mousemove', e => { const r = box.getBoundingClientRect(); tmx = (e.clientX - r.left) / r.width; tmy = (e.clientY - r.top) / r.height; inside = true; });
-box.addEventListener('mouseleave', () => { inside = false; tmx = .72; tmy = .5; });
-// touch: finger drives the crosshair, page still scrolls
-const touchAt = e => { const r = box.getBoundingClientRect(), p = e.touches[0]; tmx = (p.clientX - r.left) / r.width; tmy = (p.clientY - r.top) / r.height; inside = true; };
-box.addEventListener('touchstart', touchAt, { passive: true });
-box.addEventListener('touchmove', touchAt, { passive: true });
-box.addEventListener('touchend', () => setTimeout(() => { inside = false; tmx = .72; tmy = .5; }, 900));
-box.addEventListener('click', e => {
-  const r = box.getBoundingClientRect();
-  ripples.push({ x: (e.clientX - r.left) / CELL, y: (e.clientY - r.top) / CELL, r: 0 });
+let tapUntil = 0; // phones: crosshair holds the tapped spot until this time, then wanders
+function nextScan(x, y) { // x, y in px inside the box
+  ripples.push({ x: x / CELL, y: y / CELL, r: 0 });
   prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0;
-});
-
+}
+if (!COARSE) {
+  box.addEventListener('mousemove', e => { const r = box.getBoundingClientRect(); tmx = (e.clientX - r.left) / r.width; tmy = (e.clientY - r.top) / r.height; inside = true; });
+  box.addEventListener('mouseleave', () => { inside = false; tmx = .72; tmy = .5; });
+  box.addEventListener('click', e => { const r = box.getBoundingClientRect(); nextScan(e.clientX - r.left, e.clientY - r.top); });
+} else {
+  // phones: a tap (not a scroll) jumps the crosshair there, heats it up and switches the scan.
+  // Dragging over the map just scrolls the page.
+  let down = null;
+  box.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  box.addEventListener('pointercancel', () => { down = null; });
+  box.addEventListener('pointerup', e => {
+    if (!down) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), long = performance.now() - down.t;
+    down = null;
+    if (moved > 10 || long > 500) return;
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    tmx = mx = x / r.width; tmy = my = y / r.height; // snap, no slow glide
+    inside = true; tapUntil = t + 2.2;
+    nextScan(x, y);
+  });
+}
 function drawThermal(dt) {
   if (!W || !box.offsetParent || !onScreen.has(box)) return;
   if (!reduce) { t += dt; sceneT += dt; }
   if (sceneT > SCENE_LEN) { prev = scene; scene = (scene + 1) % SCENES.length; sceneT = 0; }
   const morph = Math.min(1, sceneT / MORPH);
 
-  mx += (tmx - mx) * .07; my += (tmy - my) * .07;
+  if (COARSE && t > tapUntil) { // idle on phones: crosshair drifts by itself
+    inside = false;
+    tmx = .5 + Math.sin(t * .31) * .3 + Math.sin(t * .83) * .06;
+    tmy = .5 + Math.sin(t * .47 + 1.3) * .26;
+  }
+  const ease = k => 1 - Math.pow(1 - k, dt * 60); // same speed at 30 and 60 fps
+  const kM = ease(.07); mx += (tmx - mx) * kM; my += (tmy - my) * kM;
+  const kB = ease(COARSE ? .2 : .08);
   const gx = mx * W / CELL, gy = my * H / CELL;
   ripples.forEach(r => r.r += dt * 26);
   while (ripples.length && ripples[0].r > 60) ripples.shift();
@@ -307,7 +328,7 @@ function drawThermal(dt) {
     let [val, hot] = morph > rnd[i] ? A(x, y, u, v, t) : B(x, y, u, v, t);
     // blob that grows around the cursor while hovering
     const d = Math.hypot(x - gx, y - gy);
-    blob[i] += ((inside ? Math.max(0, 1 - d / 4.2) : 0) - blob[i]) * .08;
+    blob[i] += ((inside ? Math.max(0, 1 - d / 4.2) : 0) - blob[i]) * kB;
     if (blob[i] > .15 && hash(x, y) > .12) val = Math.max(val, .35 + blob[i] * .6);
     // click ripples
     for (const r of ripples) {
@@ -537,7 +558,7 @@ function sizeSocs() { socs.forEach(s => { const r = s.c.getBoundingClientRect();
 function drawSoc(s, t) {
   if (!s.W || !s.el.offsetParent || !onScreen.has(s.el)) return;
   const { g, W } = s, pad = 2, cs = W / (N + pad * 2), gap = Math.max(1, cs * .12);
-  s.f += ((s.m ? 1 : 0) - s.f) * .06;
+  s.f += ((s.m ? 1 : 0) - s.f) * .06 * (COARSE ? 2 : 1);
   s.burst *= .9;
   g.clearRect(0, 0, W, W);
   g.fillStyle = 'rgba(120,200,210,.05)';
